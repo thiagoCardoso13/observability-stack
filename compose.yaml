@@ -53,6 +53,8 @@ services:
       DB_USER: spacebooking
       DB_PASSWORD: spacebooking
       JWT_SECRET: ${JWT_SECRET:-local-demo-only-secret-change-me-0123456789}
+      # Give up on a missing database connection after 5 s instead of the default 30 s (still no code change).
+      SPRING_DATASOURCE_HIKARI_CONNECTION_TIMEOUT: "5000"
       # OpenTelemetry Java agent configuration: everything is environment, no code.
       OTEL_SERVICE_NAME: space-booking-api
       OTEL_RESOURCE_ATTRIBUTES: deployment.environment.name=local,service.version=dc2feba
@@ -91,6 +93,8 @@ services:
     volumes:
       - ./config/tempo/tempo.yaml:/etc/tempo/tempo.yaml:ro
       - tempo-data:/var/tempo
+    ports:
+      - "127.0.0.1:3200:3200"
 
   loki:
     image: grafana/loki:3.7.11
@@ -99,6 +103,8 @@ services:
     volumes:
       - ./config/loki/loki.yaml:/etc/loki/loki.yaml:ro
       - loki-data:/loki
+    ports:
+      - "127.0.0.1:3100:3100"
 
   prometheus:
     image: prom/prometheus:v3.16.0
@@ -166,7 +172,8 @@ services:
     command: ["run", "/load/scenario.js"]
     environment:
       BASE_URL: http://app:8080
-      K6_PROMETHEUS_RW_SERVER_URL: ""
+      RATE: ${RATE:-5}
+      DURATION: ${DURATION:-10m}
     volumes:
       - ./load:/load:ro
     depends_on:

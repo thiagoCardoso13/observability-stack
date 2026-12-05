@@ -1,7 +1,7 @@
 """Generate Prometheus recording and alerting rules from slo/slos.yaml.
 
-    python slo/generate.py            # writes slo/generated/slo-rules.yaml
-    python slo/generate.py --check    # exits 1 if the committed file is out of date (used by CI)
+python slo/generate.py            # writes slo/generated/slo-rules.yaml
+python slo/generate.py --check    # exits 1 if the committed file is out of date (used by CI)
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def windows(spec: dict) -> list[str]:
 
 
 def total_rate(spec: dict, window: str) -> str:
-    return f'sum(rate({spec["metric"]}_count{{{spec["selector"]}}}[{window}]))'
+    return f"sum(rate({spec['metric']}_count{{{spec['selector']}}}[{window}]))"
 
 
 def error_ratio(spec: dict, slo: dict, window: str) -> str:
@@ -44,14 +44,11 @@ def error_ratio(spec: dict, slo: dict, window: str) -> str:
         # `or vector(0)`: a service that never failed has no 5xx series at all, and an empty numerator would
         # turn "zero errors" into "no data" (blank budget panel, silent alerts).
         bad = (
-            f'sum(rate({spec["metric"]}_count{{{spec["selector"]}, '
+            f"sum(rate({spec['metric']}_count{{{spec['selector']}, "
             f'http_response_status_code=~"{slo["bad"]["status_regex"]}"}}[{window}]))'
         )
         return f"({bad} or vector(0)) / {total}"
-    good = (
-        f'sum(rate({spec["metric"]}_bucket{{{spec["selector"]}, '
-        f'le="{slo["slower_than"]}"}}[{window}]))'
-    )
+    good = f'sum(rate({spec["metric"]}_bucket{{{spec["selector"]}, le="{slo["slower_than"]}"}}[{window}]))'
     return f"1 - ({good} / {total})"
 
 
@@ -107,10 +104,10 @@ def build(spec: dict) -> dict:
             long_w, short_w = alert["long"], alert["short"]
             expr = (
                 f'slo:sli_error:ratio_rate{long_w}{{slo="{slo["name"]}"}} > {threshold}\n'
-                f'and\n'
+                f"and\n"
                 f'slo:sli_error:ratio_rate{short_w}{{slo="{slo["name"]}"}} > {threshold}\n'
-                f'and on(service)\n'
-                f'service:http_requests:rate{short_w} > {spec["min_request_rate"]}'
+                f"and on(service)\n"
+                f"service:http_requests:rate{short_w} > {spec['min_request_rate']}"
             )
             alerts.append(
                 {
@@ -127,14 +124,14 @@ def build(spec: dict) -> dict:
                     "annotations": {
                         "summary": (
                             f'{service}: "{slo["name"]}" SLO is burning its error budget '
-                            f'{alert["burn_rate"]}x too fast ({long_w} and {short_w} windows)'
+                            f"{alert['burn_rate']}x too fast ({long_w} and {short_w} windows)"
                         ),
                         "description": (
-                            f'{slo["description"]}. Objective {slo["objective"] * 100:g}% over {slo["window"]}. '
-                            f'At this rate the whole budget is gone in '
-                            f'{seconds(slo["window"]) / alert["burn_rate"] / 3600:.0f} hours.'
+                            f"{slo['description']}. Objective {slo['objective'] * 100:g}% over {slo['window']}. "
+                            f"At this rate the whole budget is gone in "
+                            f"{seconds(slo['window']) / alert['burn_rate'] / 3600:.0f} hours."
                         ),
-                        "runbook_url": f'{spec["runbook_url"]}#{slo["name"]}',
+                        "runbook_url": f"{spec['runbook_url']}#{slo['name']}",
                     },
                 }
             )

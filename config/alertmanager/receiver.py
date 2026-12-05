@@ -1,4 +1,5 @@
 """A tiny webhook that prints Alertmanager notifications. Stands in for a pager in the demo."""
+
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
