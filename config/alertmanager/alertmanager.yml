@@ -1,0 +1,24 @@
+route:
+  receiver: local-webhook
+  group_by: [alertname, slo]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 4h
+  routes:
+    - matchers: [severity="page"]
+      receiver: local-webhook
+    - matchers: [severity="ticket"]
+      receiver: local-webhook
+      repeat_interval: 24h
+
+receivers:
+  - name: local-webhook
+    webhook_configs:
+      - url: http://alert-receiver:9000/
+        send_resolved: true
+
+# A page that is already firing makes the matching ticket noise.
+inhibit_rules:
+  - source_matchers: [severity="page"]
+    target_matchers: [severity="ticket"]
+    equal: [slo]

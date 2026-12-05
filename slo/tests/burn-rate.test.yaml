@@ -1,0 +1,134 @@
+# Unit tests for the generated rules. Run: scripts/test-rules.sh
+# Series are sampled once a minute. "600" per minute is 10 requests per second.
+rule_files:
+  - ../generated/slo-rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # --------------------------------------------------------------------------------------------
+  - name: normal traffic never alerts
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200"}'
+        values: "0+600x3100"
+      - series: 'http_server_request_duration_seconds_bucket{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200",le="0.25"}'
+        values: "0+600x3100"
+    alert_rule_test:
+      - {eval_time: 60m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+      - {eval_time: 3000m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+    promql_expr_test:
+      - expr: slo:error_budget_remaining:ratio{slo="availability"}
+        eval_time: 3000m
+        exp_samples:
+          - labels: 'slo:error_budget_remaining:ratio{service="space-booking-api", slo="availability"}'
+            value: 1
+
+  # --------------------------------------------------------------------------------------------
+  - name: an outage pages on the fast window and stays on the availability SLO
+    interval: 1m
+    input_series:
+      # 2 hours of clean traffic, then half of the requests fail for 30 minutes.
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200"}'
+        values: "0+600x120 72300+300x30"
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="503"}'
+        values: "0x120 300+300x30"
+      - series: 'http_server_request_duration_seconds_bucket{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200",le="0.25"}'
+        values: "0+600x120 72300+300x30"
+      - series: 'http_server_request_duration_seconds_bucket{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="503",le="0.25"}'
+        values: "0x120 300+300x30"
+    alert_rule_test:
+      # One minute into the outage: the 5 minute window is hot but the 1 hour window is not yet.
+      - {eval_time: 121m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+      # Fifteen minutes in: the 14.4x page is firing, nothing else (the 6x page still waits for its 15 minutes).
+      - eval_time: 135m
+        alertname: SLOErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {service: space-booking-api, slo: availability, severity: page, burn_rate: "14.4", long_window: 1h, short_window: 5m}
+            exp_annotations:
+              summary: 'space-booking-api: "availability" SLO is burning its error budget 14.4x too fast (1h and 5m windows)'
+              description: Share of API requests that do not answer with a 5xx status. Objective 99.5% over 30d. At this rate the whole budget is gone in 50 hours.
+              runbook_url: https://github.com/thiagoCardoso13/observability-stack/blob/main/docs/RUNBOOK.md#availability
+    promql_expr_test:
+      - expr: slo:sli_error:ratio_rate5m{slo="latency"}
+        eval_time: 135m
+        exp_samples:
+          - labels: 'slo:sli_error:ratio_rate5m{service="space-booking-api", slo="latency"}'
+            value: 0
+
+  # --------------------------------------------------------------------------------------------
+  - name: a one minute blip does not page
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200"}'
+        values: "0+600x240 144000+0x1 144000+600x20"
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="503"}'
+        values: "0x240 600+0x1 600x20"
+    alert_rule_test:
+      - {eval_time: 244m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+      - {eval_time: 250m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+
+  # --------------------------------------------------------------------------------------------
+  - name: slow responses page the latency SLO
+    interval: 1m
+    input_series:
+      # Only 10% of the requests finish within 250 ms, from the very beginning.
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200"}'
+        values: "0+600x200"
+      - series: 'http_server_request_duration_seconds_bucket{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200",le="0.25"}'
+        values: "0+60x200"
+    alert_rule_test:
+      # Both page alerts fire: the fault has been there longer than the 15 minutes the 6x alert waits.
+      - eval_time: 30m
+        alertname: SLOErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {service: space-booking-api, slo: latency, severity: page, burn_rate: "14.4", long_window: 1h, short_window: 5m}
+            exp_annotations:
+              summary: 'space-booking-api: "latency" SLO is burning its error budget 14.4x too fast (1h and 5m windows)'
+              description: Share of API requests served in under 250 ms. Objective 95% over 30d. At this rate the whole budget is gone in 50 hours.
+              runbook_url: https://github.com/thiagoCardoso13/observability-stack/blob/main/docs/RUNBOOK.md#latency
+          - exp_labels: {service: space-booking-api, slo: latency, severity: page, burn_rate: "6", long_window: 6h, short_window: 30m}
+            exp_annotations:
+              summary: 'space-booking-api: "latency" SLO is burning its error budget 6x too fast (6h and 30m windows)'
+              description: Share of API requests served in under 250 ms. Objective 95% over 30d. At this rate the whole budget is gone in 120 hours.
+              runbook_url: https://github.com/thiagoCardoso13/observability-stack/blob/main/docs/RUNBOOK.md#latency
+
+  # --------------------------------------------------------------------------------------------
+  - name: failures at a trickle of traffic stay quiet
+    interval: 1m
+    input_series:
+      # 3 requests a minute (0.05 per second), all of them failing.
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="503"}'
+        values: "0+3x300"
+    alert_rule_test:
+      - {eval_time: 200m, alertname: SLOErrorBudgetBurn, exp_alerts: []}
+
+  # --------------------------------------------------------------------------------------------
+  - name: a steady 2% error rate opens a ticket but does not page
+    interval: 1m
+    input_series:
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="200"}'
+        values: "0+588x1700"
+      - series: 'http_server_request_duration_seconds_count{job="space-booking-api",http_route="/api/v1/spaces",http_response_status_code="500"}'
+        values: "0+12x1700"
+    promql_expr_test:
+      # 2% errors against a 0.5% budget: burning 4x too fast.
+      - expr: slo:sli_error:ratio_rate1d{slo="availability"} / on(service, slo) slo:error_budget:ratio
+        eval_time: 1700m
+        exp_samples:
+          - labels: '{service="space-booking-api", slo="availability"}'
+            value: 4
+    alert_rule_test:
+      - eval_time: 1700m
+        alertname: SLOErrorBudgetBurn
+        exp_alerts:
+          - exp_labels: {service: space-booking-api, slo: availability, severity: ticket, burn_rate: "3", long_window: 1d, short_window: 2h}
+            exp_annotations:
+              summary: 'space-booking-api: "availability" SLO is burning its error budget 3x too fast (1d and 2h windows)'
+              description: Share of API requests that do not answer with a 5xx status. Objective 99.5% over 30d. At this rate the whole budget is gone in 240 hours.
+              runbook_url: https://github.com/thiagoCardoso13/observability-stack/blob/main/docs/RUNBOOK.md#availability
+          - exp_labels: {service: space-booking-api, slo: availability, severity: ticket, burn_rate: "1", long_window: 3d, short_window: 6h}
+            exp_annotations:
+              summary: 'space-booking-api: "availability" SLO is burning its error budget 1x too fast (3d and 6h windows)'
+              description: Share of API requests that do not answer with a 5xx status. Objective 99.5% over 30d. At this rate the whole budget is gone in 720 hours.
+              runbook_url: https://github.com/thiagoCardoso13/observability-stack/blob/main/docs/RUNBOOK.md#availability
