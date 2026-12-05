@@ -3,7 +3,7 @@
 # named "src", see compose.yaml) and attaches the OpenTelemetry Java agent. The application is NOT modified.
 
 # ---- Build stage ----
-FROM eclipse-temurin:21-jdk AS build
+FROM eclipse-temurin:25-jdk AS build
 WORKDIR /workspace
 COPY --from=src mvnw pom.xml ./
 COPY --from=src .mvn .mvn
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.m2 ./mvnw -B -q package -DskipTests -Djacoc
     && java -Djarmode=tools -jar app.jar extract --destination extracted
 
 # ---- Runtime stage ----
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 
