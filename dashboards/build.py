@@ -453,6 +453,7 @@ def service_board() -> Board:
                     "datasource": LOKI,
                     "refId": "A",
                     "queryType": "range",
+                    "maxLines": 200,
                     "expr": '{service_name="space-booking-api"} | detected_level=~"warn|error|critical"',
                 }
             ],
@@ -488,7 +489,13 @@ def service_board() -> Board:
             "title": "All application logs",
             "datasource": LOKI,
             "targets": [
-                {"datasource": LOKI, "refId": "A", "queryType": "range", "expr": '{service_name="space-booking-api"}'}
+                {
+                    "datasource": LOKI,
+                    "refId": "A",
+                    "queryType": "range",
+                    "maxLines": 200,
+                    "expr": '{service_name="space-booking-api"}',
+                }
             ],
             "options": {"showTime": True, "wrapLogMessage": False, "enableLogDetails": True, "sortOrder": "Descending"},
         },

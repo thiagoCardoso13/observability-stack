@@ -3,6 +3,13 @@ auth_enabled: false
 server:
   http_listen_port: 3100
   log_level: warn
+  # Error logs carry long stack traces; the default 4 MB gRPC limit made big queries hang.
+  grpc_server_max_recv_msg_size: 67108864
+  grpc_server_max_send_msg_size: 67108864
+
+frontend_worker:
+  grpc_client_config:
+    max_send_msg_size: 67108864
 
 common:
   instance_addr: 127.0.0.1

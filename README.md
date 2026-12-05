@@ -138,6 +138,8 @@ to fire, reach Alertmanager and the webhook. CI runs it on every push.
 - Single node, local storage, no retention beyond 7 days: a demo, not a production deployment.
 - Burn-rate windows are the real ones, but a fresh stack only has minutes of history, so the 6 h, 1 d and 3 d
   alerts need longer runs to mean much; the 30 day budget panel uses whatever data exists.
+- On a stack that is minutes old, the 30 day budget panel is computed from that short history, so a few minutes of
+  outage show a dramatic negative budget (the recording above). On a real month of data it moves slowly.
 - The webhook only prints. Real paging (Slack, PagerDuty) is one receiver away.
 - Metrics come from the agent's HTTP and pool instrumentation: no business metrics (bookings per minute), because
   that would need application code.

@@ -412,6 +412,7 @@
           },
           "refId": "A",
           "queryType": "range",
+          "maxLines": 200,
           "expr": "{service_name=\"space-booking-api\"} | detected_level=~\"warn|error|critical\""
         }
       ],
@@ -477,6 +478,7 @@
           },
           "refId": "A",
           "queryType": "range",
+          "maxLines": 200,
           "expr": "{service_name=\"space-booking-api\"}"
         }
       ],

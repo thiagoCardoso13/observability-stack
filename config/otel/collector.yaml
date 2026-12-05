@@ -17,6 +17,14 @@ processors:
     traces:
       span:
         - 'attributes["url.path"] != nil and IsMatch(attributes["url.path"], "^/actuator/.*")'
+  # Every log line would carry ~20 resource attributes about the host and process as structured metadata
+  # in Loki. They describe the container, not the request, and they made responses too big to query.
+  transform/slim-logs:
+    error_mode: ignore
+    log_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(attributes, "^(process|os|host|telemetry)\\.")
   batch: {}
 
 exporters:
@@ -57,5 +65,5 @@ service:
       exporters: [prometheus]
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, transform/slim-logs, batch]
       exporters: [otlp_http/loki]
